@@ -94,9 +94,9 @@ func main() {
 
 	// ── Dashboard server ──────────────────────────────────────────────────────
 	dashAddr := getenv("PEIMENT_DASHBOARD_ADDR", ":8081")
-	dashToken := os.Getenv("PEIMENT_DASHBOARD_TOKEN") // empty = no auth (dev only)
+	dashToken := os.Getenv("PEIMENT_DASHBOARD_TOKEN")
 	if dashToken == "" {
-		log.Print("[dashboard] WARNING: PEIMENT_DASHBOARD_TOKEN not set — dashboard is unprotected")
+		log.Fatal("[dashboard] FATAL: PEIMENT_DASHBOARD_TOKEN is required but not set — refusing to start with an unprotected dashboard")
 	}
 
 	// Build plugin info list for the rules config UI.

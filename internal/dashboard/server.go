@@ -120,6 +120,11 @@ func NewServer(cfg Config) *Server {
 	}
 	s.tpl = tpl
 
+	s.mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"status":"ok"}`))
+	})
 	s.mux.HandleFunc("GET /{$}", s.handleIndex)
 	s.mux.HandleFunc("GET /api/rules", s.handleListRules)
 	s.mux.HandleFunc("POST /api/rules", s.handleCreateRule)

@@ -52,9 +52,18 @@ func NewServer(cfg ServerConfig) *Server {
 	}
 
 	s := &Server{cfg: cfg}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"status":"ok"}`))
+	})
+	mux.HandleFunc("/", s.handle)
+
 	s.httpSrv = &http.Server{
 		Addr:         cfg.Addr,
-		Handler:      http.HandlerFunc(s.handle),
+		Handler:      mux,
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 60 * time.Second,
 	}
@@ -62,9 +71,7 @@ func NewServer(cfg ServerConfig) *Server {
 }
 
 // Handler returns the proxy's http.Handler for use in tests or embedding.
-func (s *Server) Handler() http.Handler {
-	return s.httpSrv.Handler
-}
+func (s *Server) Handler() http.Handler { return s.httpSrv.Handler }
 
 // ListenAndServe starts the proxy. Blocks until ctx is cancelled.
 func (s *Server) ListenAndServe(ctx context.Context) error {

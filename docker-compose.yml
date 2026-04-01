@@ -1,0 +1,43 @@
+services:
+
+  # ── Peiment (proxy on :8080 + dashboard on :8081) ────────────────────────────
+  peiment:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8080:8080"   # payment proxy
+      - "8081:8081"   # owner dashboard
+    env_file:
+      - .env
+    environment:
+      PEIMENT_ADDR: "0.0.0.0:8080"
+      PEIMENT_DASHBOARD_ADDR: "0.0.0.0:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # ── Postgres ──────────────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: peiment
+      POSTGRES_USER: peiment
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    # Not exposed externally — only peiment can reach it over the compose network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U peiment -d peiment"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
