@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Peiment</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #0d1117;
+      --surface:  #161b22;
+      --surface2: #21262d;
+      --border:   #30363d;
+      --text:     #c9d1d9;
+      --muted:    #8b949e;
+      --accent:   #58a6ff;
+      --success:  #3fb950;
+      --warn:     #d29922;
+      --danger:   #f85149;
+      --pill-r:   6px;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    /* ── Header ── */
+    header {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 0 24px;
+      height: 56px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .logo { font-weight: 700; font-size: 16px; color: var(--accent); letter-spacing: -.3px; }
+    .owner-badge {
+      font-size: 12px;
+      color: var(--muted);
+      background: var(--surface2);
+      padding: 3px 10px;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+    }
+    .owner-badge strong { color: var(--text); }
+    .nav-tabs { display: flex; gap: 2px; margin-left: auto; }
+    .nav-tab {
+      background: none;
+      border: none;
+      padding: 8px 16px;
+      border-radius: var(--pill-r);
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 500;
+      transition: background .15s, color .15s;
+    }
+    .nav-tab:hover { background: var(--surface2); color: var(--text); }
+    .nav-tab.active { background: var(--surface2); color: var(--accent); }
+
+    /* ── Layout ── */
+    main { max-width: 1200px; margin: 0 auto; padding: 24px 24px 60px; }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    .section-header h2, .card > h2 { font-size: 15px; font-weight: 600; color: var(--text); }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: var(--pill-r);
+      border: none;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      transition: opacity .15s, background .15s;
+    }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .btn-primary   { background: var(--accent); color: #0d1117; }
+    .btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+    .btn-danger    { background: var(--danger); color: #fff; }
+    .btn-ghost     { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+    .btn-ghost:hover { color: var(--text); background: var(--surface2); }
+    .btn-sm { padding: 3px 10px; font-size: 12px; }
+    .btn-icon { padding: 5px 8px; }
+
+    /* ── Kill Switch ── */
+    .ks-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .ks-label { font-size: 15px; font-weight: 600; }
+    .ks-desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .ks-agents { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .ks-agent {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--pill-r);
+      padding: 6px 12px;
+      font-size: 12px;
+    }
+    .ks-agent .agent-id { font-family: monospace; color: var(--text); }
+    .ks-agent .ks-status {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--success);
+    }
+    .ks-agent .ks-status.killed { background: var(--danger); }
+
+    /* ── Table ── */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th {
+      text-align: left;
+      padding: 8px 12px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+    }
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+      color: var(--text);
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: var(--surface2); }
+    .mono { font-family: monospace; font-size: 12px; }
+    .muted { color: var(--muted); }
+
+    /* ── Badges ── */
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .3px;
+    }
+    .badge-allow  { background: rgba(63,185,80,.15); color: var(--success); }
+    .badge-deny   { background: rgba(248,81,73,.15);  color: var(--danger); }
+    .badge-cap    { background: rgba(210,153,34,.15); color: var(--warn); }
+    .badge-kill   { background: rgba(248,81,73,.25);  color: var(--danger); border: 1px solid rgba(248,81,73,.4); }
+    .badge-allowed { background: rgba(63,185,80,.15); color: var(--success); }
+    .badge-blocked { background: rgba(248,81,73,.15); color: var(--danger); }
+
+    /* ── Toggle ── */
+    .toggle {
+      position: relative;
+      display: inline-block;
+      width: 32px;
+      height: 18px;
+    }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .toggle-slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      transition: .2s;
+    }
+    .toggle-slider::before {
+      content: "";
+      position: absolute;
+      width: 12px; height: 12px;
+      left: 2px; bottom: 2px;
+      background: var(--muted);
+      border-radius: 50%;
+      transition: .2s;
+    }
+    .toggle input:checked + .toggle-slider { background: rgba(88,166,255,.2); border-color: var(--accent); }
+    .toggle input:checked + .toggle-slider::before {
+      transform: translateX(14px);
+      background: var(--accent);
+    }
+
+    /* ── Filter bar ── */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+      align-items: center;
+    }
+    .filter-bar input, .filter-bar select {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--pill-r);
+      color: var(--text);
+      padding: 6px 10px;
+      font-size: 13px;
+      outline: none;
+    }
+    .filter-bar input:focus, .filter-bar select:focus { border-color: var(--accent); }
+    .filter-bar input { width: 180px; }
+
+    /* ── Modal ── */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,.65);
+      z-index: 200;
+    }
+    .modal-box {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%,-50%);
+      z-index: 201;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      width: min(540px, 95vw);
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 24px;
+    }
+    .modal-title { font-size: 16px; font-weight: 600; margin-bottom: 20px; }
+    .modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+
+    /* ── Form ── */
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 5px; text-transform: uppercase; letter-spacing: .4px; }
+    .field input, .field select, .field textarea {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--pill-r);
+      color: var(--text);
+      padding: 8px 12px;
+      font-size: 13px;
+      outline: none;
+    }
+    .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--accent); }
+    .field textarea { resize: vertical; min-height: 60px; font-family: inherit; }
+    .field-row { display: flex; gap: 12px; }
+    .field-row .field { flex: 1; }
+    .field-check { display: flex; align-items: center; gap: 8px; }
+    .field-check input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); }
+    .cap-fields { display: none; }
+    .cap-fields.visible { display: block; }
+
+    /* ── Empty state ── */
+    .empty { text-align: center; padding: 40px; color: var(--muted); font-size: 13px; }
+
+    /* ── Latency pill ── */
+    .lat { font-size: 11px; font-family: monospace; color: var(--muted); }
+    .lat.fast { color: var(--success); }
+    .lat.slow { color: var(--warn); }
+    .lat.very-slow { color: var(--danger); }
+
+    /* ── Toast ── */
+    #toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: 13px;
+      z-index: 300;
+      opacity: 0;
+      transition: opacity .2s;
+      pointer-events: none;
+    }
+    #toast.show { opacity: 1; }
+    #toast.ok   { border-color: var(--success); color: var(--success); }
+    #toast.err  { border-color: var(--danger);  color: var(--danger); }
+
+    .actions { display: flex; gap: 6px; }
+    .icon-btn {
+      background: none;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 3px 8px;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .icon-btn:hover { color: var(--text); background: var(--surface2); }
+    .icon-btn.danger:hover { color: var(--danger); border-color: var(--danger); }
+  </style>
+</head>
+<body>
+
+<header>
+  <span class="logo">&#x2B22; Peiment</span>
+  <span class="owner-badge">Owner: <strong id="ownerID">{{.OwnerID}}</strong></span>
+  <div class="nav-tabs">
+    <button class="nav-tab active" id="tab-btn-rules" onclick="showTab('rules')">Rules</button>
+    <button class="nav-tab"        id="tab-btn-audit" onclick="showTab('audit')">Audit Log</button>
+  </div>
+</header>
+
+<main>
+
+  <!-- ── Rules tab ── -->
+  <div class="tab-panel active" id="panel-rules">
+
+    <div class="card" id="kill-section">
+      <div class="ks-header">
+        <div>
+          <div class="ks-label">Kill Switch</div>
+          <div class="ks-desc">Immediately block all financial API access. Changes take effect within seconds.</div>
+        </div>
+        <button class="btn btn-danger" id="btn-kill-all" onclick="toggleGlobalKill()">
+          &#x1F6AB; Kill All Agents
+        </button>
+      </div>
+      <div class="ks-agents" id="ks-agents-list"></div>
+    </div>
+
+    <div class="card">
+      <div class="section-header">
+        <h2>Rules</h2>
+        <button class="btn btn-primary" onclick="openAddModal()">+ Add Rule</button>
+      </div>
+      <div class="table-wrap" id="rules-container">
+        <div class="empty">Loading&hellip;</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ── Audit tab ── -->
+  <div class="tab-panel" id="panel-audit">
+    <div class="card">
+      <div class="filter-bar">
+        <input  id="f-agent"   placeholder="Agent ID" oninput="debounce(loadAudit, 400)()">
+        <select id="f-outcome" onchange="loadAudit()">
+          <option value="">All outcomes</option>
+          <option value="allowed">Allowed</option>
+          <option value="blocked">Blocked</option>
+        </select>
+        <select id="f-plugin"  onchange="loadAudit()">
+          <option value="">All plugins</option>
+        </select>
+        <input  id="f-limit"   type="number" value="100" min="1" max="1000" style="width:80px" onchange="loadAudit()">
+        <button class="btn btn-secondary" onclick="loadAudit()">&#x21BB; Refresh</button>
+      </div>
+      <div class="table-wrap" id="audit-container">
+        <div class="empty">Loading&hellip;</div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<!-- ── Modal ── -->
+<div id="modal" style="display:none">
+  <div class="modal-backdrop" onclick="closeModal()"></div>
+  <div class="modal-box">
+    <div class="modal-title" id="modal-title">Add Rule</div>
+    <form id="rule-form" onsubmit="submitRule(event)">
+      <input type="hidden" id="f-id">
+
+      <div class="field">
+        <label>Type</label>
+        <select id="f-type" onchange="onTypeChange()">
+          <option value="allow">Allow</option>
+          <option value="deny">Deny</option>
+          <option value="kill_switch">Kill Switch</option>
+          <option value="cap">Spending Cap</option>
+        </select>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label>Agent ID <span style="font-weight:400;text-transform:none">(blank = all agents)</span></label>
+          <input id="f-agentID" placeholder="e.g. agent-123">
+        </div>
+        <div class="field">
+          <label>Priority <span style="font-weight:400;text-transform:none">(lower = first)</span></label>
+          <input id="f-priority" type="number" value="10" min="0" max="9999">
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label>Plugin <span style="font-weight:400;text-transform:none">(blank = all)</span></label>
+          <select id="f-modal-plugin" onchange="onPluginChange()">
+            <option value="">All plugins</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Endpoint Pattern <span style="font-weight:400;text-transform:none">(blank = all)</span></label>
+          <input id="f-endpoint" placeholder="e.g. /v1/charges" list="endpoint-list">
+          <datalist id="endpoint-list"></datalist>
+        </div>
+      </div>
+
+      <div class="cap-fields" id="cap-fields">
+        <div class="field-row">
+          <div class="field">
+            <label>Cap Amount <span style="font-weight:400;text-transform:none">(smallest unit)</span></label>
+            <input id="f-capAmount" type="number" value="0" min="0" placeholder="e.g. 10000">
+          </div>
+          <div class="field">
+            <label>Currency</label>
+            <input id="f-capCurrency" placeholder="USD">
+          </div>
+          <div class="field">
+            <label>Period</label>
+            <select id="f-capPeriod">
+              <option value="daily">Daily</option>
+              <option value="monthly">Monthly</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Note</label>
+        <textarea id="f-note" placeholder="Optional description"></textarea>
+      </div>
+
+      <div class="field">
+        <div class="field-check">
+          <input type="checkbox" id="f-enabled" checked>
+          <label for="f-enabled" style="text-transform:none;letter-spacing:0;font-size:13px;color:var(--text)">Enabled</label>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="modal-submit">Save Rule</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ── Toast ── -->
+<div id="toast"></div>
+
+<script>
+'use strict';
+
+const OWNER_ID = document.getElementById('ownerID').textContent;
+
+// ── State ──────────────────────────────────────────────────────────────────
+let state = {
+  rules: [],
+  plugins: [],
+  agents: [],
+  editingId: null,
+};
+
+// ── API ────────────────────────────────────────────────────────────────────
+const api = {
+  async get(path) {
+    const r = await fetch(path);
+    if (!r.ok) throw new Error(await r.text());
+    return r.json();
+  },
+  async post(path, body) {
+    const r = await fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!r.ok) throw new Error(await r.text());
+    return r.status === 204 ? null : r.json();
+  },
+  async put(path, body) {
+    const r = await fetch(path, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!r.ok) throw new Error(await r.text());
+    return r.json();
+  },
+  async del(path) {
+    const r = await fetch(path, { method: 'DELETE' });
+    if (!r.ok) throw new Error(await r.text());
+  },
+};
+
+// ── Toast ──────────────────────────────────────────────────────────────────
+let toastTimer;
+function toast(msg, type = 'ok') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'show ' + type;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = ''; }, 3000);
+}
+
+// ── Tabs ───────────────────────────────────────────────────────────────────
+function showTab(name) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(b => b.classList.remove('active'));
+  document.getElementById('panel-' + name).classList.add('active');
+  document.getElementById('tab-btn-' + name).classList.add('active');
+  if (name === 'audit') loadAudit();
+}
+
+// ── Load data ──────────────────────────────────────────────────────────────
+async function loadAll() {
+  try {
+    const [rules, plugins, agents] = await Promise.all([
+      api.get('/api/rules'),
+      api.get('/api/plugins'),
+      api.get('/api/agents'),
+    ]);
+    state.rules   = rules   || [];
+    state.plugins = plugins || [];
+    state.agents  = agents  || [];
+    renderRules();
+    renderKillSwitch();
+    populatePluginFilters();
+  } catch(e) {
+    toast('Failed to load: ' + e.message, 'err');
+  }
+}
+
+// ── Rules ──────────────────────────────────────────────────────────────────
+function renderRules() {
+  const el = document.getElementById('rules-container');
+  if (!state.rules.length) {
+    el.innerHTML = '<div class="empty">No rules yet. Add one to override default endpoint behavior.</div>';
+    return;
+  }
+
+  const rows = state.rules.map(r => {
+    const typeBadge = badgeForType(r.type);
+    const agent = r.agentID || '<span class="muted">*</span>';
+    const plugin = r.pluginName || '<span class="muted">*</span>';
+    const pattern = r.endpointPattern
+      ? '<span class="mono">' + esc(r.endpointPattern) + '</span>'
+      : '<span class="muted">*</span>';
+    const note = r.note ? '<span class="muted">' + esc(r.note) + '</span>' : '';
+    const toggleId = 'toggle-' + r.id;
+    const checked = r.enabled ? 'checked' : '';
+    return `<tr>
+      <td>${r.priority}</td>
+      <td>${typeBadge}</td>
+      <td class="mono">${typeof agent === 'string' ? esc(agent) : agent}</td>
+      <td>${typeof plugin === 'string' ? esc(plugin) : plugin}</td>
+      <td>${pattern}</td>
+      <td>${note}</td>
+      <td>
+        <label class="toggle">
+          <input type="checkbox" ${checked} onchange="toggleRule('${r.id}', this.checked)">
+          <span class="toggle-slider"></span>
+        </label>
+      </td>
+      <td>
+        <div class="actions">
+          <button class="icon-btn" title="Edit" onclick="openEditModal('${r.id}')">&#x270E;</button>
+          <button class="icon-btn danger" title="Delete" onclick="deleteRule('${r.id}')">&#x2715;</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+
+  el.innerHTML = `<table>
+    <thead><tr>
+      <th>Pri</th><th>Type</th><th>Agent</th><th>Plugin</th><th>Pattern</th><th>Note</th><th>On</th><th></th>
+    </tr></thead>
+    <tbody>${rows}</tbody>
+  </table>`;
+}
+
+function badgeForType(type) {
+  const map = {
+    allow:      '<span class="badge badge-allow">Allow</span>',
+    deny:       '<span class="badge badge-deny">Deny</span>',
+    cap:        '<span class="badge badge-cap">Cap</span>',
+    kill_switch:'<span class="badge badge-kill">Kill Switch</span>',
+  };
+  return map[type] || `<span class="badge">${esc(type)}</span>`;
+}
+
+async function toggleRule(id, enabled) {
+  const rule = state.rules.find(r => r.id === id);
+  if (!rule) return;
+  try {
+    const updated = await api.put('/api/rules/' + id, { ...rule, enabled });
+    Object.assign(rule, updated);
+    toast(enabled ? 'Rule enabled' : 'Rule disabled');
+  } catch(e) {
+    toast('Failed: ' + e.message, 'err');
+    await loadAll();
+  }
+}
+
+async function deleteRule(id) {
+  if (!confirm('Delete this rule?')) return;
+  try {
+    await api.del('/api/rules/' + id);
+    state.rules = state.rules.filter(r => r.id !== id);
+    renderRules();
+    renderKillSwitch();
+    toast('Rule deleted');
+  } catch(e) {
+    toast('Failed: ' + e.message, 'err');
+  }
+}
+
+// ── Kill Switch ────────────────────────────────────────────────────────────
+function isKilled(agentID) {
+  return state.rules.some(r =>
+    r.type === 'kill_switch' &&
+    r.enabled &&
+    (agentID === '' ? r.agentID === '' : (r.agentID === agentID || r.agentID === ''))
+  );
+}
+
+function hasKillRule(agentID) {
+  return state.rules.find(r =>
+    r.type === 'kill_switch' && r.enabled && r.agentID === agentID
+  );
+}
+
+function renderKillSwitch() {
+  const globalKilled = hasKillRule('');
+  const btn = document.getElementById('btn-kill-all');
+  if (globalKilled) {
+    btn.textContent = '✅ Restore All Agents';
+    btn.className = 'btn btn-secondary';
+    btn.dataset.killId = globalKilled.id;
+  } else {
+    btn.textContent = '🚫 Kill All Agents';
+    btn.className = 'btn btn-danger';
+    btn.dataset.killId = '';
+  }
+
+  const listEl = document.getElementById('ks-agents-list');
+  if (!state.agents.length) {
+    listEl.innerHTML = '<div class="muted" style="font-size:12px">No agents seen yet. Agents appear here after their first proxied request.</div>';
+    return;
+  }
+
+  listEl.innerHTML = state.agents.map(agentID => {
+    const killed = hasKillRule(agentID);
+    const statusClass = killed ? 'killed' : '';
+    const btnLabel = killed ? 'Restore' : 'Kill';
+    const btnClass = killed ? 'btn-secondary' : 'btn-danger';
+    return `<div class="ks-agent">
+      <span class="ks-status ${statusClass}"></span>
+      <span class="agent-id">${esc(agentID)}</span>
+      <button class="btn btn-sm ${btnClass}"
+        onclick="toggleAgentKill('${esc(agentID)}', ${killed ? "'" + killed.id + "'" : 'null'})"
+      >${btnLabel}</button>
+    </div>`;
+  }).join('');
+}
+
+async function toggleGlobalKill() {
+  const btn = document.getElementById('btn-kill-all');
+  const existingId = btn.dataset.killId;
+  try {
+    if (existingId) {
+      await api.del('/api/rules/' + existingId);
+      toast('All agents restored');
+    } else {
+      await api.post('/api/rules', {
+        ownerID: OWNER_ID,
+        agentID: '',
+        pluginName: '',
+        endpointPattern: '',
+        type: 'kill_switch',
+        priority: 0,
+        enabled: true,
+        note: 'Global kill switch',
+      });
+      toast('All agents killed', 'err');
+    }
+    await loadAll();
+  } catch(e) {
+    toast('Failed: ' + e.message, 'err');
+  }
+}
+
+async function toggleAgentKill(agentID, killRuleId) {
+  try {
+    if (killRuleId) {
+      await api.del('/api/rules/' + killRuleId);
+      toast(agentID + ' restored');
+    } else {
+      await api.post('/api/rules', {
+        ownerID: OWNER_ID,
+        agentID,
+        pluginName: '',
+        endpointPattern: '',
+        type: 'kill_switch',
+        priority: 1,
+        enabled: true,
+        note: 'Per-agent kill switch',
+      });
+      toast(agentID + ' killed', 'err');
+    }
+    await loadAll();
+  } catch(e) {
+    toast('Failed: ' + e.message, 'err');
+  }
+}
+
+// ── Modal ──────────────────────────────────────────────────────────────────
+function openAddModal() {
+  state.editingId = null;
+  document.getElementById('modal-title').textContent = 'Add Rule';
+  document.getElementById('modal-submit').textContent = 'Add Rule';
+  resetForm();
+  document.getElementById('modal').style.display = '';
+}
+
+function openEditModal(id) {
+  const rule = state.rules.find(r => r.id === id);
+  if (!rule) return;
+  state.editingId = id;
+  document.getElementById('modal-title').textContent = 'Edit Rule';
+  document.getElementById('modal-submit').textContent = 'Save Changes';
+  fillForm(rule);
+  document.getElementById('modal').style.display = '';
+}
+
+function closeModal() {
+  document.getElementById('modal').style.display = 'none';
+  state.editingId = null;
+}
+
+function resetForm() {
+  document.getElementById('f-id').value = '';
+  document.getElementById('f-type').value = 'allow';
+  document.getElementById('f-agentID').value = '';
+  document.getElementById('f-modal-plugin').value = '';
+  document.getElementById('f-endpoint').value = '';
+  document.getElementById('f-priority').value = '10';
+  document.getElementById('f-note').value = '';
+  document.getElementById('f-enabled').checked = true;
+  document.getElementById('f-capAmount').value = '0';
+  document.getElementById('f-capCurrency').value = 'USD';
+  document.getElementById('f-capPeriod').value = 'daily';
+  onTypeChange();
+  onPluginChange();
+}
+
+function fillForm(rule) {
+  document.getElementById('f-id').value = rule.id || '';
+  document.getElementById('f-type').value = rule.type || 'allow';
+  document.getElementById('f-agentID').value = rule.agentID || '';
+  document.getElementById('f-modal-plugin').value = rule.pluginName || '';
+  document.getElementById('f-endpoint').value = rule.endpointPattern || '';
+  document.getElementById('f-priority').value = rule.priority ?? 10;
+  document.getElementById('f-note').value = rule.note || '';
+  document.getElementById('f-enabled').checked = rule.enabled !== false;
+  document.getElementById('f-capAmount').value = rule.capAmount || 0;
+  document.getElementById('f-capCurrency').value = rule.capCurrency || 'USD';
+  document.getElementById('f-capPeriod').value = rule.capPeriod || 'daily';
+  onTypeChange();
+  onPluginChange();
+}
+
+function onTypeChange() {
+  const type = document.getElementById('f-type').value;
+  document.getElementById('cap-fields').classList.toggle('visible', type === 'cap');
+}
+
+function onPluginChange() {
+  const plugin = document.getElementById('f-modal-plugin').value;
+  const info = state.plugins.find(p => p.name === plugin);
+  const dl = document.getElementById('endpoint-list');
+  dl.innerHTML = '';
+  if (info) {
+    info.endpoints.forEach(ep => {
+      const opt = document.createElement('option');
+      opt.value = ep.pattern;
+      opt.label = ep.pattern + (ep.description ? ' — ' + ep.description : '');
+      dl.appendChild(opt);
+    });
+  }
+}
+
+async function submitRule(e) {
+  e.preventDefault();
+  const payload = {
+    ownerID:         OWNER_ID,
+    agentID:         document.getElementById('f-agentID').value.trim(),
+    pluginName:      document.getElementById('f-modal-plugin').value,
+    endpointPattern: document.getElementById('f-endpoint').value.trim(),
+    type:            document.getElementById('f-type').value,
+    priority:        parseInt(document.getElementById('f-priority').value, 10) || 0,
+    note:            document.getElementById('f-note').value.trim(),
+    enabled:         document.getElementById('f-enabled').checked,
+    capAmount:       parseInt(document.getElementById('f-capAmount').value, 10) || 0,
+    capCurrency:     document.getElementById('f-capCurrency').value.trim() || 'USD',
+    capPeriod:       document.getElementById('f-capPeriod').value,
+  };
+
+  const btn = document.getElementById('modal-submit');
+  btn.disabled = true;
+  try {
+    if (state.editingId) {
+      const updated = await api.put('/api/rules/' + state.editingId, payload);
+      const idx = state.rules.findIndex(r => r.id === state.editingId);
+      if (idx >= 0) state.rules[idx] = updated;
+      toast('Rule updated');
+    } else {
+      const created = await api.post('/api/rules', payload);
+      state.rules.push(created);
+      toast('Rule created');
+    }
+    closeModal();
+    await loadAll();
+  } catch(e) {
+    toast('Failed: ' + e.message, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ── Audit ──────────────────────────────────────────────────────────────────
+async function loadAudit() {
+  const params = new URLSearchParams({
+    agentID: document.getElementById('f-agent').value.trim(),
+    outcome: document.getElementById('f-outcome').value,
+    plugin:  document.getElementById('f-plugin').value,
+    limit:   document.getElementById('f-limit').value || '100',
+  });
+
+  const el = document.getElementById('audit-container');
+  el.innerHTML = '<div class="empty">Loading&hellip;</div>';
+  try {
+    const events = await api.get('/api/audit?' + params.toString());
+    renderAudit(events || []);
+  } catch(e) {
+    el.innerHTML = '<div class="empty">Error: ' + esc(e.message) + '</div>';
+  }
+}
+
+function renderAudit(events) {
+  const el = document.getElementById('audit-container');
+  if (!events.length) {
+    el.innerHTML = '<div class="empty">No events match the current filter.</div>';
+    return;
+  }
+
+  const rows = events.map(e => {
+    const ts = e.createdAt ? new Date(e.createdAt).toLocaleString() : '';
+    const outcome = e.outcome === 'allowed'
+      ? '<span class="badge badge-allowed">Allowed</span>'
+      : '<span class="badge badge-blocked">Blocked</span>';
+    const latency = formatLatency(e.proxyLatencyMs);
+    const upstream = e.upstreamLatencyMs
+      ? '<span class="lat">&uarr;' + e.upstreamLatencyMs + 'ms</span>'
+      : '';
+    const amount = (e.paymentAmount != null && e.paymentCurrency)
+      ? '<span class="mono">' + formatAmount(e.paymentAmount, e.paymentCurrency) + '</span>'
+      : '';
+    const reason = e.blockReason
+      ? '<span class="muted" title="' + esc(e.blockReason) + '">' + esc(e.blockReason.slice(0,32)) + '</span>'
+      : '';
+    return `<tr>
+      <td style="white-space:nowrap">${esc(ts)}</td>
+      <td class="mono">${esc(e.agentID || '')}</td>
+      <td>${esc(e.pluginName || '')}</td>
+      <td class="mono">${esc(e.endpointPattern || '')}</td>
+      <td>${esc(e.httpMethod || '')}</td>
+      <td>${outcome}</td>
+      <td>${latency} ${upstream}</td>
+      <td>${amount}</td>
+      <td>${reason}</td>
+    </tr>`;
+  }).join('');
+
+  el.innerHTML = `<table>
+    <thead><tr>
+      <th>Time</th><th>Agent</th><th>Plugin</th><th>Endpoint</th><th>Method</th>
+      <th>Outcome</th><th>Latency</th><th>Amount</th><th>Reason</th>
+    </tr></thead>
+    <tbody>${rows}</tbody>
+  </table>`;
+}
+
+function formatLatency(ms) {
+  if (ms == null) return '';
+  const cls = ms < 5 ? 'fast' : ms < 25 ? '' : ms < 100 ? 'slow' : 'very-slow';
+  return '<span class="lat ' + cls + '">' + ms + 'ms</span>';
+}
+
+function formatAmount(amount, currency) {
+  if (amount == null) return '';
+  const major = amount / 100;
+  return currency + ' ' + major.toFixed(2);
+}
+
+// ── Plugin selects ─────────────────────────────────────────────────────────
+function populatePluginFilters() {
+  ['f-plugin', 'f-modal-plugin'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const prev = el.value;
+    while (el.options.length > 1) el.remove(1);
+    state.plugins.forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p.name;
+      opt.textContent = p.name;
+      el.appendChild(opt);
+    });
+    el.value = prev;
+  });
+}
+
+// ── Utilities ──────────────────────────────────────────────────────────────
+function esc(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function debounce(fn, delay) {
+  let timer;
+  return function(...args) {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn.apply(this, args), delay);
+  };
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────
+loadAll();
+</script>
+</body>
+</html>

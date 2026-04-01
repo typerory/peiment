@@ -1,4 +1,4 @@
-// Command proxy runs the Peiment payment proxy.
+// Command proxy runs the Peiment payment proxy and owner dashboard.
 package main
 
 import (
@@ -11,8 +11,10 @@ import (
 	"time"
 
 	"github.com/peiment/peiment/internal/audit"
+	"github.com/peiment/peiment/internal/dashboard"
 	"github.com/peiment/peiment/internal/proxy"
 	"github.com/peiment/peiment/internal/rules"
+	"github.com/peiment/peiment/internal/store"
 
 	// Side-effect: registers the Stripe plugin.
 	_ "github.com/peiment/peiment/plugins/stripe"
@@ -22,25 +24,29 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// ── Rules cache ───────────────────────────────────────────────────────────
-	// Phase 1: empty loader — no DB yet. All requests use default endpoint risk.
-	rulesCache := rules.NewCache(5*time.Second, func(ctx context.Context, ownerID string) ([]rules.Rule, error) {
-		return nil, nil
-	})
+	ownerID := getenv("PEIMENT_OWNER_ID", "dev-owner")
+	agentID := getenv("PEIMENT_AGENT_ID", "dev-agent")
+
+	// ── Shared stores ─────────────────────────────────────────────────────────
+	ruleStore := store.NewRuleStore()
+	auditStore := store.NewAuditStore(0) // default 10k cap
+
+	// ── Rules cache backed by the store ───────────────────────────────────────
+	rulesCache := rules.NewCache(5*time.Second, ruleStore.Load)
 	rulesEngine := rules.NewEngine(rulesCache)
 
-	// ── Audit writer ──────────────────────────────────────────────────────────
-	// Phase 1: logs to stdout. Replace flush fn with a real DB writer in production.
+	// ── Audit writer — logs to stdout and feeds the in-memory store ───────────
 	auditWriter := audit.NewWriter(
 		func(ctx context.Context, events []audit.Event) error {
 			for _, e := range events {
+				auditStore.Append(e)
 				log.Printf("[audit] outcome=%s agent=%s plugin=%s endpoint=%s latency=%dms",
 					e.Outcome, e.AgentID, e.PluginName, e.EndpointPattern, e.ProxyLatencyMs)
 			}
 			return nil
 		},
-		65536,        // queue capacity
-		100,          // batch size
+		65536,             // queue capacity
+		100,               // batch size
 		50*time.Millisecond,
 	)
 	defer auditWriter.Stop()
@@ -53,10 +59,7 @@ func main() {
 	router := proxy.NewRouter(plugins, baseURLs)
 
 	// ── Agent resolver ────────────────────────────────────────────────────────
-	// Phase 1: read from PEIMENT_AGENT_ID + PEIMENT_OWNER_ID env vars for testing.
-	// Replace with JWT validation in production.
-	agentID := getenv("PEIMENT_AGENT_ID", "dev-agent")
-	ownerID := getenv("PEIMENT_OWNER_ID", "dev-owner")
+	// Phase 1: read from env vars for testing. Replace with JWT validation.
 	agentResolver := func(ctx context.Context, token string) (string, string, error) {
 		if token == "" {
 			return "", "", errors.New("empty token")
@@ -80,14 +83,52 @@ func main() {
 	}
 
 	// ── Proxy server ──────────────────────────────────────────────────────────
-	addr := getenv("PEIMENT_ADDR", ":8080")
+	proxyAddr := getenv("PEIMENT_ADDR", ":8080")
 	srv := proxy.NewServer(proxy.ServerConfig{
-		Addr:          addr,
+		Addr:          proxyAddr,
 		Router:        router,
 		RulesEngine:   rulesEngine,
 		AuditWriter:   auditWriter,
 		AgentResolver: agentResolver,
 	})
+
+	// ── Dashboard server ──────────────────────────────────────────────────────
+	dashAddr := getenv("PEIMENT_DASHBOARD_ADDR", ":8081")
+	dashToken := os.Getenv("PEIMENT_DASHBOARD_TOKEN") // empty = no auth (dev only)
+	if dashToken == "" {
+		log.Print("[dashboard] WARNING: PEIMENT_DASHBOARD_TOKEN not set — dashboard is unprotected")
+	}
+
+	// Build plugin info list for the rules config UI.
+	var pluginInfos []dashboard.PluginInfo
+	for _, p := range plugins {
+		info := dashboard.PluginInfo{Name: p.Name()}
+		for _, ep := range p.Endpoints() {
+			info.Endpoints = append(info.Endpoints, dashboard.EndpointInfo{
+				Method:      ep.Method,
+				Pattern:     ep.Pattern,
+				Description: ep.Description,
+				RiskLevel:   string(ep.RiskLevel),
+			})
+		}
+		pluginInfos = append(pluginInfos, info)
+	}
+
+	dash := dashboard.NewServer(dashboard.Config{
+		Addr:       dashAddr,
+		OwnerID:    ownerID,
+		Token:      dashToken,
+		RuleStore:  ruleStore,
+		AuditStore: auditStore,
+		Plugins:    pluginInfos,
+		RulesCache: rulesCache,
+	})
+
+	go func() {
+		if err := dash.ListenAndServe(); err != nil {
+			log.Printf("[dashboard] server error: %v", err)
+		}
+	}()
 
 	if err := srv.ListenAndServe(ctx); err != nil {
 		log.Fatalf("proxy error: %v", err)
