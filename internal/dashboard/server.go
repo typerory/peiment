@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/peiment/peiment/internal/billing"
 	"github.com/peiment/peiment/internal/rules"
 	"github.com/peiment/peiment/internal/store"
 )
@@ -100,6 +101,9 @@ type Config struct {
 	// RulesCache is invalidated on every rule mutation so the proxy picks up
 	// changes without waiting for the cache TTL.
 	RulesCache *rules.Cache
+
+	// BillingSvc is optional; when set it serves the billing API endpoints.
+	BillingSvc *billing.Service
 }
 
 // Server is the Peiment dashboard HTTP server.
@@ -133,6 +137,13 @@ func NewServer(cfg Config) *Server {
 	s.mux.HandleFunc("GET /api/audit", s.handleListAudit)
 	s.mux.HandleFunc("GET /api/plugins", s.handleListPlugins)
 	s.mux.HandleFunc("GET /api/agents", s.handleListAgents)
+
+	// Billing API (available when BillingSvc is set)
+	s.mux.HandleFunc("GET /api/billing/usage", s.handleBillingUsage)
+	s.mux.HandleFunc("POST /api/billing/account", s.handleBillingCreateAccount)
+	s.mux.HandleFunc("POST /api/billing/stripe/webhook", s.handleStripeWebhook)
+	s.mux.HandleFunc("POST /api/billing/affiliate/webhook", s.handleAffiliateWebhook)
+
 	return s
 }
 
@@ -151,6 +162,11 @@ func (s *Server) ListenAndServe() error {
 
 func (s *Server) authMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Webhook endpoints use their own signature verification — skip dashboard auth.
+		if strings.HasPrefix(r.URL.Path, "/api/billing/") && strings.HasSuffix(r.URL.Path, "/webhook") {
+			next.ServeHTTP(w, r)
+			return
+		}
 		if s.cfg.Token == "" {
 			next.ServeHTTP(w, r)
 			return
@@ -293,5 +309,73 @@ func validRuleType(t string) bool {
 		return true
 	}
 	return false
+}
+
+// ── Billing handlers ──────────────────────────────────────────────────────────
+
+func (s *Server) handleBillingUsage(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.BillingSvc == nil {
+		http.Error(w, "billing not configured", http.StatusServiceUnavailable)
+		return
+	}
+	writeJSON(w, s.cfg.BillingSvc.GetUsage(s.cfg.OwnerID))
+}
+
+// createAccountRequest is the body for POST /api/billing/account.
+type createAccountRequest struct {
+	Email        string         `json:"email"`
+	ReferralCode string         `json:"referralCode"`
+	Tier         billing.Tier   `json:"tier"`
+}
+
+func (s *Server) handleBillingCreateAccount(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.BillingSvc == nil {
+		http.Error(w, "billing not configured", http.StatusServiceUnavailable)
+		return
+	}
+	var req createAccountRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "invalid JSON", http.StatusBadRequest)
+		return
+	}
+	tier := req.Tier
+	if tier == "" {
+		tier = billing.TierFree
+	}
+	acct, err := s.cfg.BillingSvc.EnsureAccount(r.Context(), s.cfg.OwnerID, req.Email, req.ReferralCode, tier)
+	if err != nil {
+		log.Printf("[dashboard] billing create account: %v", err)
+		http.Error(w, "failed to create account", http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusCreated)
+	writeJSON(w, map[string]interface{}{
+		"ownerID":          acct.OwnerID,
+		"tier":             acct.Tier,
+		"balanceUSD":       float64(acct.BalanceMicroUSD) / 1_000_000.0,
+		"stripeCustomerID": acct.StripeCustomerID,
+		"referralCode":     acct.ReferralCode,
+	})
+}
+
+// handleStripeWebhook delegates to the billing service's Stripe webhook handler.
+// Note: Stripe webhooks do NOT go through the auth middleware — Stripe sends
+// its own Stripe-Signature header for verification.
+func (s *Server) handleStripeWebhook(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.BillingSvc == nil {
+		http.Error(w, "billing not configured", http.StatusServiceUnavailable)
+		return
+	}
+	s.cfg.BillingSvc.HandleStripeWebhook(w, r)
+}
+
+func (s *Server) handleAffiliateWebhook(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.BillingSvc == nil {
+		// Stub acknowledgement even without billing configured
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"received":true}`))
+		return
+	}
+	s.cfg.BillingSvc.HandleAffiliateWebhook(w, r)
 }
 

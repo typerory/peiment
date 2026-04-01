@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/peiment/peiment/internal/audit"
+	"github.com/peiment/peiment/internal/billing"
 	"github.com/peiment/peiment/internal/dashboard"
 	"github.com/peiment/peiment/internal/proxy"
 	"github.com/peiment/peiment/internal/rules"
@@ -35,18 +36,37 @@ func main() {
 	rulesCache := rules.NewCache(5*time.Second, ruleStore.Load)
 	rulesEngine := rules.NewEngine(rulesCache)
 
-	// ── Audit writer — logs to stdout and feeds the in-memory store ───────────
+	// ── Billing service ───────────────────────────────────────────────────────
+	billingStore := billing.NewBillingStore()
+	billingSvc := billing.NewService(billing.Config{
+		StripeAPIKey:  os.Getenv("STRIPE_API_KEY"),
+		StripeBaseURL: os.Getenv("STRIPE_BASE_URL"),
+		WebhookSecret: os.Getenv("STRIPE_WEBHOOK_SECRET"),
+	}, billingStore)
+
+	// Idempotently create/verify Stripe products on startup (non-fatal).
+	setupCtx, setupCancel := context.WithTimeout(ctx, 30*time.Second)
+	if err := billingSvc.SetupProducts(setupCtx); err != nil {
+		log.Printf("[billing] product setup error (non-fatal): %v", err)
+	}
+	setupCancel()
+
+	// ── Audit writer — logs to stdout, feeds the in-memory store, and records billing ──
 	auditWriter := audit.NewWriter(
 		func(ctx context.Context, events []audit.Event) error {
 			for _, e := range events {
 				auditStore.Append(e)
 				log.Printf("[audit] outcome=%s agent=%s plugin=%s endpoint=%s latency=%dms",
 					e.Outcome, e.AgentID, e.PluginName, e.EndpointPattern, e.ProxyLatencyMs)
+				// Record usage for billing on every allowed proxied call.
+				if e.Outcome == "allowed" && e.OwnerID != "" {
+					billingSvc.RecordCall(ctx, e.OwnerID)
+				}
 			}
 			return nil
 		},
-		65536,             // queue capacity
-		100,               // batch size
+		65536,            // queue capacity
+		100,              // batch size
 		50*time.Millisecond,
 	)
 	defer auditWriter.Stop()
@@ -122,6 +142,7 @@ func main() {
 		AuditStore: auditStore,
 		Plugins:    pluginInfos,
 		RulesCache: rulesCache,
+		BillingSvc: billingSvc,
 	})
 
 	go func() {
