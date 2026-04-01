@@ -5,7 +5,7 @@
 
 set -euo pipefail
 
-REPO_URL="${PEIMENT_REPO_URL:-https://github.com/peiment/peiment.git}"
+REPO_URL="${PEIMENT_REPO_URL:-https://github.com/typerory/peiment.git}"
 INSTALL_DIR="/opt/peiment"
 
 echo "==> Peiment VPS setup starting..."

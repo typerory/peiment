@@ -32,7 +32,7 @@ Replace `YOUR_VPS_IP_ADDRESS` with the IP shown in Hostinger hPanel.
 This installs Docker, Nginx, and clones the Peiment repository.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/peiment/peiment/main/deploy/setup.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/typerory/peiment/main/deploy/setup.sh | sudo bash
 ```
 
 The first run will create a `.env` file and then stop, asking you to fill it in. That's normal — continue to Step 3.
