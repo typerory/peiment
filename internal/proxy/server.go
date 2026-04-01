@@ -61,6 +61,11 @@ func NewServer(cfg ServerConfig) *Server {
 	return s
 }
 
+// Handler returns the proxy's http.Handler for use in tests or embedding.
+func (s *Server) Handler() http.Handler {
+	return s.httpSrv.Handler
+}
+
 // ListenAndServe starts the proxy. Blocks until ctx is cancelled.
 func (s *Server) ListenAndServe(ctx context.Context) error {
 	go func() {
