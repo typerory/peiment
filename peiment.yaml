@@ -1,0 +1,20 @@
+# Peiment proxy configuration
+# Environment variables override these values.
+
+proxy:
+  addr: ":8080"
+
+plugins:
+  - name: stripe
+    enabled: true
+    config:
+      base_url: https://api.stripe.com
+      # api_key is loaded from the STRIPE_API_KEY env var — never put secrets here.
+
+rules:
+  cache_ttl_seconds: 5
+
+audit:
+  queue_capacity: 65536
+  batch_size: 100
+  flush_interval_ms: 50
